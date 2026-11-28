@@ -86,7 +86,7 @@ RUN set -eux; \
     git clone --branch "${YQ_VERSION}" --depth 1 https://github.com/mikefarah/yq /src/yq; \
     cd /src/yq; \
     test "$(git rev-parse HEAD)" = "${YQ_GIT_COMMIT}"; \
-    go get golang.org/x/net@v0.63.0 golang.org/x/text@v0.42.0; \
+    go get golang.org/x/net@v0.63.0 golang.org/x/text@v0.44.0; \
     go mod tidy; \
     go build -trimpath -buildvcs=false -ldflags "-s -w -X github.com/mikefarah/yq/v4/cmd.GitCommit=${YQ_GIT_COMMIT}" -o /out/yq .; \
     cp LICENSE /out/licenses/yq/LICENSE; \
@@ -136,7 +136,7 @@ RUN set -eux; \
     /out/docker --version; \
     rm -rf /src/docker-cli /tmp/docker.tgz
 
-FROM ${UBUNTU_IMAGE}
+FROM ${UBUNTU_IMAGE} AS qualified_backports
 RUN --mount=from=official_apt_security,source=/official,target=/tmp/pasturestack-official-apt,ro \
     set -eux; \
     dpkg -i /tmp/pasturestack-official-apt/libapt-pkg7.0.deb /tmp/pasturestack-official-apt/apt.deb; \
@@ -177,7 +177,6 @@ RUN set -eux; \
     test ! -e /usr/share/ca-certificates/mozilla/emSign_ECC_Root_CA_-_G3.crt && \
     rm -f /opt/pasturestack-ca-certificates.deb && \
     sh /usr/local/libexec/pasturestack/install-ubuntu-security-updates /licenses/ubuntu-security-packages.lock /etc/ssl/certs/ca-certificates.crt && \
-    UBUNTU_SECURITY_ARCHIVE=https://archive.ubuntu.com/ubuntu sh /usr/local/libexec/pasturestack/install-ubuntu-security-updates /licenses/ubuntu-current-security.lock /etc/ssl/certs/ca-certificates.crt && \
     rm -rf /var/lib/apt/lists/*
 
 COPY --from=tool-builder /out/yq /usr/local/bin/yq
@@ -222,5 +221,13 @@ RUN --mount=from=ubuntu_security_backports,source=/out,target=/opt/pasturestack/
     (cd "${evidence}" && sha256sum manifest.json qualification.json openvex.json source-inputs.lock.json install.json verify.json bundle-image.txt > SHA256SUMS); \
     dpkg-query -W -f='${binary:Package}\t${Version}\n' | LC_ALL=C sort > /usr/share/pasturestack/ubuntu-security-packages.tsv; \
     rm -f /var/cache/ldconfig/aux-cache
+
+FROM qualified_backports AS runtime
+RUN UBUNTU_SECURITY_ARCHIVE=https://archive.ubuntu.com/ubuntu \
+      sh /usr/local/libexec/pasturestack/install-ubuntu-security-updates \
+      /licenses/ubuntu-current-security.lock /etc/ssl/certs/ca-certificates.crt && \
+    test -z "$(dpkg --audit)" && \
+    dpkg-query -W -f='${binary:Package}\t${Version}\n' | LC_ALL=C sort > /usr/share/pasturestack/ubuntu-security-packages.tsv && \
+    apt-get clean && rm -rf /var/lib/apt/lists/*
 
 ENTRYPOINT ["/usr/local/bin/system-image-preloader"]
