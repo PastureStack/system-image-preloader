@@ -2,23 +2,36 @@
 # Modified by PastureStack contributors for independent maintenance and rebranding.
 
 ARG UBUNTU_IMAGE=ubuntu:26.04@sha256:2260313b31c8c011cd2eebe728008efac1b3982be73eb71348ea2648d2c0e09b
+FROM scratch AS official_apt_security
+ADD --checksum=sha256:0de729b8fe0e1c67c04e8e8d5bd6e0420dbd47f75b93f0b71c8e740edc2d5ffc \
+    https://security.ubuntu.com/ubuntu/pool/main/a/apt/apt_3.2.1ubuntu0.1_amd64.deb \
+    /official/apt.deb
+ADD --checksum=sha256:94e5d41303265b66af0f8c70ade18bfb77260ad286edee6c8045faddef82b94c \
+    https://security.ubuntu.com/ubuntu/pool/main/a/apt/libapt-pkg7.0_3.2.1ubuntu0.1_amd64.deb \
+    /official/libapt-pkg7.0.deb
+
 FROM ghcr.io/pasturestack/ubuntu-security-backports:v0.1.1@sha256:45d6b507b63a18459ae5cf76afd4d9731f8ef43b9c40e4c3dbb01899e1752b19 AS ubuntu_security_backports
 FROM ${UBUNTU_IMAGE} AS tool-builder
+RUN --mount=from=official_apt_security,source=/official,target=/tmp/pasturestack-official-apt,ro \
+    set -eux; \
+    dpkg -i /tmp/pasturestack-official-apt/libapt-pkg7.0.deb /tmp/pasturestack-official-apt/apt.deb; \
+    test "$(dpkg-query -W -f='${Version}' apt)" = 3.2.1ubuntu0.1; \
+    test "$(dpkg-query -W -f='${Version}' libapt-pkg7.0)" = 3.2.1ubuntu0.1
 
-ARG GO_VERSION=1.27.3
-ARG GO_SHA256_amd64=65efbc80fdc1fa2cd2631cad5b481777a68e8725f34e89f50fc6ac714e379b40
+ARG GO_VERSION=1.27.4
+ARG GO_SHA256_amd64=7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840
 ARG YQ_VERSION=v4.53.3
 ARG YQ_GIT_COMMIT=1b9b4ac5187171d2e5e3129be0cfa827c7f9d53d
 ARG GOMPLATE_VERSION=v5.1.0
 ARG GOMPLATE_GIT_COMMIT=0f4c15bc8521939478426bf6ffca4718837b9cb4
-ARG DOCKER_VERSION=29.9.2
-ARG DOCKER_GIT_COMMIT=a82e528901260c8df6073311379eac65f92db204
-ARG DOCKER_ARCHIVE_SHA256=9ac225999fd5e863f7694c728ef23d480616b1e5639328fa309befd4243d69eb
-ARG DOCKER_BINARY_SHA256=6c71cfe71faff949a602946a4df4799b563232e79d0b8b6fd343d0ef081c9621
+ARG DOCKER_VERSION=29.10.1
+ARG DOCKER_GIT_COMMIT=c48360f51c53d2029ab6721ad4d012f9e14df846
+ARG DOCKER_ARCHIVE_SHA256=061642059fa7f2ed9b2f04a327a951cff4249585cf04b2661c2a6539197c9962
+ARG DOCKER_BINARY_SHA256=f71558dcbb6c2e028fc5c7cf67270ef6fafd9cc865570b73700d405b2c2ebc02
 ARG UBUNTU_SNAPSHOT=20260825T000000Z
 
-ADD --checksum=sha256:5b6326f1932cfd7be57130561dc78192f09ed9f58bfbe6606ed0c50510c3b6cd \
-    https://archive.ubuntu.com/ubuntu/pool/main/c/ca-certificates/ca-certificates_20260816ubuntu0.26.04.1_all.deb \
+ADD --checksum=sha256:a7e3bf769aec16ba21ca39cba180d6d311dafcbae68346a05f137c5cc26c9ca6 \
+    https://security.ubuntu.com/ubuntu/pool/main/c/ca-certificates/ca-certificates_20260816ubuntu0.26.04.2_all.deb \
     /tmp/ca-certificates.deb
 
 ENV DEBIAN_FRONTEND=noninteractive \
@@ -31,8 +44,9 @@ ENV DEBIAN_FRONTEND=noninteractive \
     PATH=/usr/local/go/bin:${PATH}
 
 COPY ubuntu-security-packages.lock /licenses/ubuntu-security-packages.lock
+COPY ubuntu-current-security.lock /licenses/ubuntu-current-security.lock
 COPY scripts/install-ubuntu-security-updates /usr/local/libexec/pasturestack/install-ubuntu-security-updates
-ADD --checksum=sha256:5b6326f1932cfd7be57130561dc78192f09ed9f58bfbe6606ed0c50510c3b6cd https://archive.ubuntu.com/ubuntu/pool/main/c/ca-certificates/ca-certificates_20260816ubuntu0.26.04.1_all.deb /opt/pasturestack-ca-certificates.deb
+ADD --checksum=sha256:a7e3bf769aec16ba21ca39cba180d6d311dafcbae68346a05f137c5cc26c9ca6 https://security.ubuntu.com/ubuntu/pool/main/c/ca-certificates/ca-certificates_20260816ubuntu0.26.04.2_all.deb /opt/pasturestack-ca-certificates.deb
 RUN set -eux; \
     mkdir -p /tmp/ca-bootstrap /etc/ssl/certs; \
     dpkg-deb --extract /tmp/ca-certificates.deb /tmp/ca-bootstrap; \
@@ -52,10 +66,11 @@ RUN set -eux; \
         tar; \
     dpkg -i /opt/pasturestack-ca-certificates.deb && \
     update-ca-certificates --fresh && \
-    test "$(dpkg-query -W -f='${Version}' ca-certificates)" = '20260816ubuntu0.26.04.1' && \
+    test "$(dpkg-query -W -f='${Version}' ca-certificates)" = '20260816ubuntu0.26.04.2' && \
     test ! -e /usr/share/ca-certificates/mozilla/emSign_ECC_Root_CA_-_G3.crt && \
     rm -f /opt/pasturestack-ca-certificates.deb && \
     sh /usr/local/libexec/pasturestack/install-ubuntu-security-updates /licenses/ubuntu-security-packages.lock /etc/ssl/certs/ca-certificates.crt && \
+    UBUNTU_SECURITY_ARCHIVE=https://archive.ubuntu.com/ubuntu sh /usr/local/libexec/pasturestack/install-ubuntu-security-updates /licenses/ubuntu-current-security.lock /etc/ssl/certs/ca-certificates.crt && \
     rm -rf /var/lib/apt/lists/*
 
 RUN set -eux; \
@@ -71,7 +86,7 @@ RUN set -eux; \
     git clone --branch "${YQ_VERSION}" --depth 1 https://github.com/mikefarah/yq /src/yq; \
     cd /src/yq; \
     test "$(git rev-parse HEAD)" = "${YQ_GIT_COMMIT}"; \
-    go get golang.org/x/net@v0.60.0 golang.org/x/text@v0.42.0; \
+    go get golang.org/x/net@v0.63.0 golang.org/x/text@v0.42.0; \
     go mod tidy; \
     go build -trimpath -buildvcs=false -ldflags "-s -w -X github.com/mikefarah/yq/v4/cmd.GitCommit=${YQ_GIT_COMMIT}" -o /out/yq .; \
     cp LICENSE /out/licenses/yq/LICENSE; \
@@ -86,13 +101,15 @@ RUN set -eux; \
     go get \
         github.com/go-git/go-billy/v5@v5.9.0 \
         github.com/go-git/go-git/v5@v5.19.2 \
-        golang.org/x/crypto@v0.57.0 \
-        golang.org/x/net@v0.60.0 \
-        go.opentelemetry.io/otel/sdk@v1.45.0 \
+        golang.org/x/crypto@v0.59.0 \
+        golang.org/x/net@v0.63.0 \
+        go.opentelemetry.io/otel/sdk@v1.47.0 \
+        github.com/go-jose/go-jose/v4@v4.1.6 \
+        go.opentelemetry.io/otel/trace@v1.47.0 \
         google.golang.org/grpc@v1.83.2; \
     go mod tidy; \
-    test "$(go list -m -f '{{.Version}}' golang.org/x/net)" = v0.60.0; \
-    test "$(go list -m -f '{{.Version}}' go.opentelemetry.io/otel/sdk)" = v1.45.0; \
+    test "$(go list -m -f '{{.Version}}' golang.org/x/net)" = v0.63.0; \
+    test "$(go list -m -f '{{.Version}}' go.opentelemetry.io/otel/sdk)" = v1.47.0; \
     mkdir -p /out/licenses/security; \
     go list -deps -f '{{.ImportPath}}' ./cmd/gomplate > /out/licenses/security/gomplate-dependencies.txt; \
     ! grep -Eq '^golang.org/x/crypto/openpgp(/|$)' /out/licenses/security/gomplate-dependencies.txt; \
@@ -120,6 +137,11 @@ RUN set -eux; \
     rm -rf /src/docker-cli /tmp/docker.tgz
 
 FROM ${UBUNTU_IMAGE}
+RUN --mount=from=official_apt_security,source=/official,target=/tmp/pasturestack-official-apt,ro \
+    set -eux; \
+    dpkg -i /tmp/pasturestack-official-apt/libapt-pkg7.0.deb /tmp/pasturestack-official-apt/apt.deb; \
+    test "$(dpkg-query -W -f='${Version}' apt)" = 3.2.1ubuntu0.1; \
+    test "$(dpkg-query -W -f='${Version}' libapt-pkg7.0)" = 3.2.1ubuntu0.1
 
 ARG IMAGE_VERSION=dev
 ARG UBUNTU_SNAPSHOT=20260825T000000Z
@@ -130,8 +152,9 @@ ENV DEBIAN_FRONTEND=noninteractive \
     SYSTEM_IMAGE_PRELOADER_VERSION=${IMAGE_VERSION}
 
 COPY ubuntu-security-packages.lock /licenses/ubuntu-security-packages.lock
+COPY ubuntu-current-security.lock /licenses/ubuntu-current-security.lock
 COPY scripts/install-ubuntu-security-updates /usr/local/libexec/pasturestack/install-ubuntu-security-updates
-ADD --checksum=sha256:5b6326f1932cfd7be57130561dc78192f09ed9f58bfbe6606ed0c50510c3b6cd https://archive.ubuntu.com/ubuntu/pool/main/c/ca-certificates/ca-certificates_20260816ubuntu0.26.04.1_all.deb /opt/pasturestack-ca-certificates.deb
+ADD --checksum=sha256:a7e3bf769aec16ba21ca39cba180d6d311dafcbae68346a05f137c5cc26c9ca6 https://security.ubuntu.com/ubuntu/pool/main/c/ca-certificates/ca-certificates_20260816ubuntu0.26.04.2_all.deb /opt/pasturestack-ca-certificates.deb
 RUN set -eux; \
     rm -f /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; \
     printf 'Types: deb\nURIs: https://snapshot.ubuntu.com/ubuntu/%s\nSuites: resolute resolute-updates resolute-backports resolute-security\nComponents: main universe restricted multiverse\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\nSnapshot: no\n' "${UBUNTU_SNAPSHOT}" > /etc/apt/sources.list.d/pasturestack-snapshot.sources; \
@@ -150,10 +173,11 @@ RUN set -eux; \
     rm -f /usr/bin/pebble; \
     dpkg -i /opt/pasturestack-ca-certificates.deb && \
     update-ca-certificates --fresh && \
-    test "$(dpkg-query -W -f='${Version}' ca-certificates)" = '20260816ubuntu0.26.04.1' && \
+    test "$(dpkg-query -W -f='${Version}' ca-certificates)" = '20260816ubuntu0.26.04.2' && \
     test ! -e /usr/share/ca-certificates/mozilla/emSign_ECC_Root_CA_-_G3.crt && \
     rm -f /opt/pasturestack-ca-certificates.deb && \
     sh /usr/local/libexec/pasturestack/install-ubuntu-security-updates /licenses/ubuntu-security-packages.lock /etc/ssl/certs/ca-certificates.crt && \
+    UBUNTU_SECURITY_ARCHIVE=https://archive.ubuntu.com/ubuntu sh /usr/local/libexec/pasturestack/install-ubuntu-security-updates /licenses/ubuntu-current-security.lock /etc/ssl/certs/ca-certificates.crt && \
     rm -rf /var/lib/apt/lists/*
 
 COPY --from=tool-builder /out/yq /usr/local/bin/yq

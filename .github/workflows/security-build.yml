@@ -25,15 +25,15 @@ jobs:
         run: |
           set -euo pipefail
           curl --proto '=https' --tlsv1.2 --fail --silent --show-error --location \
-            --output "$RUNNER_TEMP/go.tar.gz" https://go.dev/dl/go1.27.3.linux-amd64.tar.gz
-          printf '%s  %s\n' 65efbc80fdc1fa2cd2631cad5b481777a68e8725f34e89f50fc6ac714e379b40 "$RUNNER_TEMP/go.tar.gz" | sha256sum -c -
+            --output "$RUNNER_TEMP/go.tar.gz" https://go.dev/dl/go1.27.4.linux-amd64.tar.gz
+          printf '%s  %s\n' 7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840 "$RUNNER_TEMP/go.tar.gz" | sha256sum -c -
           tar -C "$RUNNER_TEMP" -xzf "$RUNNER_TEMP/go.tar.gz"
           echo "$RUNNER_TEMP/go/bin" >> "$GITHUB_PATH"
       - name: Validate source and build the updated runtime
         shell: bash
         run: |
           set -euo pipefail
-          test "$(go env GOVERSION)" = go1.27.3
+          test "$(go env GOVERSION)" = go1.27.4
           make validate test
           python3 -B scripts/test-runtime-vulnerability-policy.py -v
           python3 -B tests/test_runtime_security_review.py -v
@@ -43,32 +43,32 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist/security-runtime
-          docker image inspect local/system-image-preloader:v0.3.4 > dist/security-runtime/images.json
-          container=$(docker create --entrypoint /bin/true local/system-image-preloader:v0.3.4)
+          docker image inspect local/system-image-preloader:v0.3.5 > dist/security-runtime/images.json
+          container=$(docker create --entrypoint /bin/true local/system-image-preloader:v0.3.5)
           trap 'docker rm -f "$container" >/dev/null 2>&1 || true' EXIT
           docker cp "$container:/licenses/third-party/security/." dist/security-runtime/
           docker cp "$container:/usr/local/bin/docker" dist/security-runtime/docker-cli
           docker run --rm --network none --entrypoint sha256sum \
-            local/system-image-preloader:v0.3.4 /usr/local/bin/docker \
+            local/system-image-preloader:v0.3.5 /usr/local/bin/docker \
             > dist/security-runtime/docker-sha256.txt
           python3 -B tests/docker_manifest_digest_proof.py \
             > dist/security-runtime/docker-manifest-digest-proof.json
           rm dist/security-runtime/docker-cli
           docker rm "$container" >/dev/null
           trap - EXIT
-          docker save local/system-image-preloader:v0.3.4 | gzip -n > dist/security-runtime/images.tar.gz
+          docker save local/system-image-preloader:v0.3.5 | gzip -n > dist/security-runtime/images.tar.gz
           printf '%s\n' "$GITHUB_SHA" > dist/security-runtime/source-revision.txt
           (cd dist/security-runtime && sha256sum images.json images.tar.gz source-revision.txt > SHA256SUMS)
       - name: Scan the exact runtime and generate its SBOM
         shell: bash
         run: |
           set -euo pipefail
-          scanner=aquasec/trivy:0.74.0@sha256:62b1e65e8869bc4b4c6aa4fa2b21595256c7c2f6018a9d9ad61caf87187c1969
+          scanner=ghcr.io/aquasecurity/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
           docker pull "$scanner"
           cache="$RUNNER_TEMP/ubuntu-backports-trivy-cache"
           mkdir -p "$cache"
           docker run --rm -v "$cache:/root/.cache/trivy" "$scanner" image --download-db-only
-          for runtime in local/system-image-preloader:v0.3.4; do
+          for runtime in local/system-image-preloader:v0.3.5; do
             name=${runtime##*/}; name=${name%%:*}
             docker save "$runtime" --output "$RUNNER_TEMP/$name.tar"
             docker run --rm -v "$cache:/root/.cache/trivy" -v "$RUNNER_TEMP/$name.tar:/image.tar:ro" -v "$PWD/dist/security-runtime:/evidence" "$scanner" image --skip-db-update --input /image.tar --scanners vuln,secret --severity UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL --list-all-pkgs --format json --output "/evidence/$name-security.json"
@@ -125,7 +125,7 @@ jobs:
       packages: write
     env:
       GH_TOKEN: ${{ github.token }}
-      RELEASE_TAG: v0.3.4
+      RELEASE_TAG: v0.3.5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -144,7 +144,7 @@ jobs:
           printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
           : > dist/security-runtime/registry-images.jsonl
-          local_image='local/system-image-preloader:v0.3.4'
+          local_image='local/system-image-preloader:v0.3.5'
           remote_image="ghcr.io/pasturestack/system-image-preloader:$RELEASE_TAG"
           if docker manifest inspect "$remote_image" >/dev/null 2>"$RUNNER_TEMP/manifest-error"; then
             echo "Refusing to replace an existing immutable image tag: $remote_image" >&2; exit 1
