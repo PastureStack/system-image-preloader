@@ -13,12 +13,12 @@ SPEC.loader.exec_module(REVIEW)
 class ExactOpenPGPProof(unittest.TestCase):
     def setUp(self):
         self.finding = {'VulnerabilityID': 'GO-2026-5932', 'PkgName': 'golang.org/x/crypto',
-                        'InstalledVersion': 'v0.57.0', 'Severity': 'UNKNOWN',
+                        'InstalledVersion': 'v0.59.0', 'Severity': 'UNKNOWN',
                         'PkgIdentifier': {'PURL': REVIEW.CRYPTO_PURL}}
         self.report = {'SchemaVersion': 2, 'Results': [{
             'Target': 'usr/local/bin/gomplate', 'Vulnerabilities': [self.finding]}]}
         self.deps = 'github.com/hairyhenderson/gomplate/v5/cmd/gomplate\ngolang.org/x/crypto/ssh\n'
-        self.gom = 'dep golang.org/x/crypto v0.57.0 h1:test\ndep go.opentelemetry.io/otel/sdk v1.45.0 h1:test'
+        self.gom = 'dep golang.org/x/crypto v0.59.0 h1:test\ndep go.opentelemetry.io/otel/sdk v1.47.0 h1:test'
         self.docker = REVIEW.DOCKER_SHA256 + '  /usr/local/bin/docker'
 
     def review(self):
@@ -51,7 +51,7 @@ class ExactOpenPGPProof(unittest.TestCase):
         self.assertEqual(len(self.review()[0]['Results'][0]['Vulnerabilities']), 1)
 
     def test_old_otel_or_missing_proof_refuses_release(self):
-        self.gom = self.gom.replace('v1.45.0', 'v1.44.0')
+        self.gom = self.gom.replace('v1.47.0', 'v1.44.0')
         with self.assertRaises(ValueError):
             self.review()
 
