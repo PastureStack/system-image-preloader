@@ -2,7 +2,7 @@ import hashlib, http.server, json, subprocess, threading, ssl, tempfile, os
 from pathlib import Path
 
 BINARY = str(Path(__file__).resolve().parents[1] / "dist/security-runtime/docker-cli")
-assert hashlib.sha256(Path(BINARY).read_bytes()).hexdigest() == "6c71cfe71faff949a602946a4df4799b563232e79d0b8b6fd343d0ef081c9621"
+assert hashlib.sha256(Path(BINARY).read_bytes()).hexdigest() == "f71558dcbb6c2e028fc5c7cf67270ef6fafd9cc865570b73700d405b2c2ebc02"
 def raw(x): return json.dumps(x, separators=(",", ":")).encode()
 def digest(x): return "sha256:" + hashlib.sha256(x).hexdigest()
 config = raw({"architecture":"amd64","os":"linux","rootfs":{"type":"layers","diff_ids":[]},"config":{}})

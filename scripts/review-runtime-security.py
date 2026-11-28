@@ -6,8 +6,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 EVIDENCE = ROOT / 'dist/security-runtime'
-CRYPTO_PURL = 'pkg:golang/golang.org/x/crypto@v0.57.0'
-DOCKER_SHA256 = '6c71cfe71faff949a602946a4df4799b563232e79d0b8b6fd343d0ef081c9621'
+CRYPTO_PURL = 'pkg:golang/golang.org/x/crypto@v0.59.0'
+DOCKER_SHA256 = 'f71558dcbb6c2e028fc5c7cf67270ef6fafd9cc865570b73700d405b2c2ebc02'
 DISTRIBUTION_PURL = 'pkg:golang/github.com/docker/distribution@v2.8.3%2Bincompatible'
 SPEC = importlib.util.spec_from_file_location(
     'policy', ROOT / 'scripts/enforce-runtime-vulnerabilities.py')
@@ -31,9 +31,9 @@ def review(report, dependencies, gomplate_info, docker_sha256, image_id):
                    or name.startswith('golang.org/x/crypto/openpgp/')
                    for name in imports)):
         raise ValueError('gomplate OpenPGP package-absence proof failed')
-    if module_version(gomplate_info, 'golang.org/x/crypto') != 'v0.57.0':
+    if module_version(gomplate_info, 'golang.org/x/crypto') != 'v0.59.0':
         raise ValueError('gomplate crypto identity changed')
-    if module_version(gomplate_info, 'go.opentelemetry.io/otel/sdk') != 'v1.45.0':
+    if module_version(gomplate_info, 'go.opentelemetry.io/otel/sdk') != 'v1.47.0':
         raise ValueError('OpenTelemetry security pin changed')
     if docker_sha256.split() != [DOCKER_SHA256, '/usr/local/bin/docker']:
         raise ValueError('official Docker CLI identity changed')
@@ -45,7 +45,7 @@ def review(report, dependencies, gomplate_info, docker_sha256, image_id):
             if (result.get('Target') == 'usr/local/bin/gomplate'
                     and finding.get('VulnerabilityID') == 'GO-2026-5932'
                     and finding.get('PkgName') == 'golang.org/x/crypto'
-                    and finding.get('InstalledVersion') == 'v0.57.0'
+                    and finding.get('InstalledVersion') == 'v0.59.0'
                     and finding.get('Severity') == 'UNKNOWN'
                     and not finding.get('FixedVersion')
                     and (finding.get('PkgIdentifier') or {}).get('PURL') == CRYPTO_PURL):
@@ -76,7 +76,7 @@ def review(report, dependencies, gomplate_info, docker_sha256, image_id):
             'products': [{'@id': image_id,
                           'subcomponents': [{'@id': DISTRIBUTION_PURL}]}],
             'status': 'not_affected', 'justification': 'inline_mitigations_already_exist',
-            'impact_statement': 'Only official Docker CLI 29.9.2 SHA256 ' + DOCKER_SHA256
+            'impact_statement': 'Only official Docker CLI 29.10.1 SHA256 ' + DOCKER_SHA256
                                 + ' is covered: its validateManifestDigest checks schema2, OCI, '
                                 'manifest-list and child bodies before use. Seven loopback TLS '
                                 'controls/forged-response cases passed. The distribution package '
