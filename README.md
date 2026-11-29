@@ -125,20 +125,22 @@ This project is a background service with no user interface or runtime localizat
 
 ## Security inputs
 
-Source-built yq and gomplate select `golang.org/x/net v0.60.0` for the October HTTP/2 fixes, with x/text 0.42.0, go-git 5.19.2 and grpc-go 1.83.2 where applicable. Their upstream feature versions stay unchanged. The official Docker CLI 29.9.2 is pinned by archive and executable SHA-256 and carries the vendor's patched Go 1.26.10 compiler; its exact source is commit `a82e528901260c8df6073311379eac65f92db204`. CI exercises these exact helpers and scans the actual final runtime.
+Source-built yq and gomplate retain their upstream feature versions while using
+Go 1.27.4 and the pinned security dependencies in the runtime recipe, including
+x/net 0.63.0, x/crypto 0.59.0 and OpenTelemetry SDK 1.47.0. The final runtime SBOM
+records the actual executable dependencies; source declarations alone do not
+establish the installed versions.
 
-Maintained Go builds select the patched Go 1.27.4 compiler without raising the existing Go language requirement. Ubuntu build/runtime stages apply the checksum-pinned `ca-certificates 20260816ubuntu0.26.04.1` security package after their frozen APT baseline; the final trust store and installed version are verified. Release artifacts must pass the repository's existing checks before publication.
+The official Docker CLI 29.10.1 is pinned by archive and executable SHA-256 and
+source commit `c48360f51c53d2029ab6721ad4d012f9e14df846`. Its vendor compiler is
+qualified separately from source-built Go helpers. Runtime security checks verify
+the exact CLI bytes and the gomplate module graph before applying package-specific
+review decisions. See the [v0.3.5 release evidence](https://github.com/PastureStack/system-image-preloader/releases/tag/v0.3.5).
 
-Gomplate selects official OpenTelemetry SDK 1.45.0
-(CVE-2026-81870) and adopts the checksum-pinned official Docker CLI 29.9.2,
-within the existing 29.x series. The daemon and gomplate 5.1.0 are unchanged.
-Every scan severity is retained. Any available fix or unreviewed
-finding blocks publication; Low/Medium vendor-unfixed entries require an exact
-package/version/PURL and official branch-specific no-fix evidence. The only
-OpenPGP non-applicability decision requires the exact built gomplate package
-graph to exclude all deprecated OpenPGP packages; raw findings remain retained.
-Docker's distribution finding is scoped to the exact official CLI bytes: its
-existing manifest-digest validation was independently tested with valid and
-forged schema2, OCI, and manifest-list responses. This is a CLI mitigation, not
-a claim that the underlying distribution package is fixed. Missing Go module
-metadata in the official binary does not imply that dependencies are absent.
+All scanner severities are retained. Available fixes and unreviewed findings block
+publication; vendor-unfixed Low/Medium entries require an exact package, version,
+PURL and official branch-specific review. The OpenPGP decision requires actual
+built-package evidence that the deprecated OpenPGP packages are absent. The
+Docker distribution decision applies only to the exact official CLI bytes and
+its verified manifest-digest checks; it does not claim that the dependency itself
+is patched. Raw findings and SBOMs remain available with the release.
